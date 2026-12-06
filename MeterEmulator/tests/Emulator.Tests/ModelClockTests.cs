@@ -6,21 +6,15 @@ namespace Emulator.Tests;
 public class ModelClockTests
 {
     [Fact]
-    public async Task Tick_AtSpeed60_OneMinuteAfterOneSecond()
+    public void Now_AtSpeed60_OneRealSecondIsOneModelMinute()
     {
         var start = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
-        var clock = new ModelClock(start, speed: 60.0);
+        var fakeNow = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);   // любое «реальное» время
+        var clock = new ModelClock(start, speed: 60.0, () => fakeNow);
 
-        // Act — ждём 1 реальную секунду
-        await Task.Delay(TimeSpan.FromSeconds(1));
-        var elapsedModelTime = clock.Now() - start;
+        fakeNow = fakeNow.AddSeconds(1);   // «прошла» 1 реальная секунда
 
-        // Assert — проверяем, что прошла ~1 минута (60 сек)
-        Assert.InRange(
-            elapsedModelTime,
-            TimeSpan.FromSeconds(58),
-                TimeSpan.FromSeconds(65)
-            );
+        Assert.Equal(start.AddMinutes(1), clock.Now());   // точное равенство, без диапазонов
     }
     [Fact]
     public async Task Now_AtZeroSpeed_DoesNotAdvanceTime()

@@ -2,24 +2,36 @@
 
 public class ModelClock
 {
+    private readonly Func<DateTime> realNow;
+    private readonly object sync = new();
     private DateTime modelStart;
     private DateTime realStart;
     private double speed;
 
-    public ModelClock(DateTime modelStart, double speed)
+    public ModelClock(DateTime modelStart, double speed, Func<DateTime>? realNow = null)
     {
+        this.realNow = realNow ?? (() => DateTime.UtcNow);
         this.modelStart = modelStart;
-        this.realStart = DateTime.UtcNow;
+        this.realStart = this.realNow();
         this.speed = speed;
     }
 
-    public DateTime Now() =>
-        this.modelStart + (DateTime.UtcNow - this.realStart) * this.speed;
-
-    public void SetSpeed(double speed)
+    public DateTime Now()
     {
-        this.modelStart = Now();
-        this.realStart = DateTime.UtcNow;
-        this.speed = speed;
+        lock (this.sync)
+        {
+            return this.modelStart + (this.realNow() - this.realStart) * this.speed;
+        }
+    }
+
+    public void SetSpeed(double newSpeed)
+    {
+        lock (this.sync)
+        {
+            var real = this.realNow();
+            this.modelStart += (real - this.realStart) * this.speed;
+            this.realStart = real;
+            this.speed = newSpeed;
+        }
     }
 }

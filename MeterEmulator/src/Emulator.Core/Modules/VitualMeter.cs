@@ -33,6 +33,7 @@ public class VirtualMeter
     public ConsumerType ConsumerType { get; }
     public ulong Seed { get; }
     public double TotalEnergyKwh { get; private set; }
+    public MeterFaults Faults { get; } = new();
 
     public IReadOnlyList<LoadProfileEntry> LoadProfile => this.loadProfile;
     public IReadOnlyList<MeterEvent> Events => this.events;
@@ -74,24 +75,26 @@ public class VirtualMeter
             return;
         }
 
-        // Пока следующий слот профиля меньше или равен текущему модельному времени —
-        // докручиваем энергию до границы слота и фиксируем запись в профиле
         while (this.nextSlot <= now)
         {
             IntegrateEnergy(this.lastTime, this.nextSlot);
 
-            double slotPower = this.generator.PowerAt(this.nextSlot);
-            this.loadProfile.Add(new LoadProfileEntry(
-                this.nextSlot,
-                slotPower,
-                this.TotalEnergyKwh
-            ));
+            if (!this.Faults.Has(FaultType.ProfileGap))
+            {
+                var recordTime = this.Faults.Has(FaultType.TimeShift)
+                    ? this.nextSlot + this.Faults.TimeOffset
+                    : this.nextSlot;
+
+                this.loadProfile.Add(new LoadProfileEntry(
+                    recordTime,
+                    this.generator.PowerAt(this.nextSlot),
+                    this.TotalEnergyKwh));
+            }
 
             this.lastTime = this.nextSlot;
             this.nextSlot += this.slotStep;
         }
 
-        // Досчитываем остаток энергии от последнего слота до текущего момента now
         if (now > this.lastTime)
         {
             IntegrateEnergy(this.lastTime, now);
@@ -104,19 +107,28 @@ public class VirtualMeter
         this.events.Add(new MeterEvent(time, type));
     }
 
+    public void SetFault(FaultType fault, bool enabled, DateTime time)
+    {
+        Tick(time);                              // сначала дойти до момента переключения
+        this.Faults.Set(fault, enabled);
+        LogEvent(time, enabled ? $"FaultOn:{fault}" : $"FaultOff:{fault}");
+    }
+
+    public IReadOnlyList<LoadProfileEntry> GetProfile(DateTime from, DateTime to) =>
+        this.loadProfile.Where(e => e.Time >= from && e.Time < to).ToList();
+
     private void IntegrateEnergy(DateTime from, DateTime to)
     {
-        double hours = (to - from).TotalHours;
-        if (hours <= 0)
+        var cursor = from;
+        while (cursor < to)
         {
-            return;
+            long minuteEndTicks = cursor.Ticks - cursor.Ticks % TimeSpan.TicksPerMinute + TimeSpan.TicksPerMinute;
+            var minuteEnd = new DateTime(minuteEndTicks, cursor.Kind);
+            var segmentEnd = minuteEnd < to ? minuteEnd : to;
+            double sign = this.Faults.Has(FaultType.ReverseEnergy) ? -1.0 : 1.0;
+            this.TotalEnergyKwh += sign * this.generator.PowerAt(cursor) * (segmentEnd - cursor).TotalHours;
+            cursor = segmentEnd;
         }
-
-        // Берём мощность в середине интервала (метод средних прямоугольников)
-        DateTime mid = from + TimeSpan.FromTicks((to - from).Ticks / 2);
-        double avgPowerKw = this.generator.PowerAt(mid);
-
-        this.TotalEnergyKwh += avgPowerKw * hours;
     }
 
     private static DateTime AlignNextSlot(DateTime time, TimeSpan step)
