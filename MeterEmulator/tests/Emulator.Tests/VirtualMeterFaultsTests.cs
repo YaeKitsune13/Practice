@@ -46,6 +46,35 @@ public class VirtualMeterFaultsTests
     }
 
     [Fact]
+    public void TakeUnsaved_ReturnsOnlyNewDataSinceLastCall()
+    {
+        var meter = NewMeter();
+
+        var first = meter.TakeUnsaved();
+        Assert.Empty(first.Profile);
+        Assert.Single(first.Events);                      // только PowerOn
+        Assert.Equal("PowerOn", first.Events[0].Type);
+
+        meter.Tick(Start.AddHours(1));
+        meter.SetFault(FaultType.Error, true, Start.AddHours(1));
+        var second = meter.TakeUnsaved();
+        Assert.Equal(2, second.Profile.Count);            // 08:30 и 09:00
+        Assert.Single(second.Events);                     // FaultOn:Error
+
+        var third = meter.TakeUnsaved();
+        Assert.Empty(third.Profile);
+        Assert.Empty(third.Events);
+
+        meter.Tick(Start.AddHours(2));
+        var fourth = meter.TakeUnsaved();
+        Assert.Equal(2, fourth.Profile.Count);
+        Assert.Equal(Start.AddMinutes(90), fourth.Profile[0].Time);
+
+        Assert.Equal(4, meter.LoadProfile.Count);         // вся история на месте
+        Assert.Equal(2, meter.Events.Count);
+    }
+
+    [Fact]
     public void SyncTime_RemovesShiftAndWritesCorrectionToJournal()
     {
         var meter = NewMeter();
