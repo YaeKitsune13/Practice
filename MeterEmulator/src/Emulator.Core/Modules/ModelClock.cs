@@ -24,6 +24,17 @@ public class ModelClock
         }
     }
 
+    public double Speed
+    {
+        get
+        {
+            lock (this.sync)
+            {
+                return this.speed;
+            }
+        }
+    }
+
     public void SetSpeed(double newSpeed)
     {
         lock (this.sync)

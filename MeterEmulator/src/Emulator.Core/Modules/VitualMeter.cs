@@ -28,6 +28,8 @@ public class VirtualMeter
     private DateTime lastTime;
     private DateTime nextSlot;
     private double totalEnergyKwh;
+    private int savedProfileCount;
+    private int savedEventCount;
 
     public string SerialNumber { get; }
     public string Model { get; }
@@ -41,6 +43,7 @@ public class VirtualMeter
 
     public IReadOnlyList<LoadProfileEntry> LoadProfile { get { lock (this.sync) { return this.loadProfile.ToList(); } } }
     public IReadOnlyList<MeterEvent> Events { get { lock (this.sync) { return this.events.ToList(); } } }
+
 
     public VirtualMeter(
         string serialNumber,
@@ -114,6 +117,18 @@ public class VirtualMeter
 
             this.Faults.Set(FaultType.TimeShift, false);                       // часы выровнены
             this.events.Add(new MeterEvent(at, $"TimeSync:{correction}"));     // в журнал: величина коррекции
+        }
+    }
+
+    public (IReadOnlyList<LoadProfileEntry> Profile, IReadOnlyList<MeterEvent> Events) TakeUnsaved()
+    {
+        lock (this.sync)
+        {
+            var profile = this.loadProfile.Skip(this.savedProfileCount).ToList();
+            var events = this.events.Skip(this.savedEventCount).ToList();
+            this.savedProfileCount = this.loadProfile.Count;
+            this.savedEventCount = this.events.Count;
+            return (profile, events);
         }
     }
 
