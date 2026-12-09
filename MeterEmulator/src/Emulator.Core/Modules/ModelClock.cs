@@ -35,8 +35,17 @@ public class ModelClock
         }
     }
 
+    private static void ValidateSpeed(double value)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value) || value < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), "Скорость должна быть числом не меньше нуля");
+        }
+    }
+
     public void SetSpeed(double newSpeed)
     {
+        ValidateSpeed(speed);
         lock (this.sync)
         {
             var real = this.realNow();

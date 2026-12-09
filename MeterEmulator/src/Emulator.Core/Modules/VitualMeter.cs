@@ -44,6 +44,18 @@ public class VirtualMeter
     public IReadOnlyList<LoadProfileEntry> LoadProfile { get { lock (this.sync) { return this.loadProfile.ToList(); } } }
     public IReadOnlyList<MeterEvent> Events { get { lock (this.sync) { return this.events.ToList(); } } }
 
+    public DateTime DeviceTime
+    {
+        get
+        {
+            lock (this.sync)
+            {
+                return this.Faults.Has(FaultType.TimeShift)
+                    ? this.lastTime + this.Faults.TimeOffset
+                    : this.lastTime;
+            }
+        }
+    }
 
     public VirtualMeter(
         string serialNumber,

@@ -33,6 +33,20 @@ public class VirtualMeterFaultsTests
     }
 
     [Fact]
+    public void DeviceTime_IncludesShiftOnlyWhileFaultIsOn()
+    {
+        var meter = NewMeter();
+        meter.Tick(Start.AddHours(1));
+        Assert.Equal(Start.AddHours(1), meter.DeviceTime);
+
+        meter.SetFault(FaultType.TimeShift, true, Start.AddHours(1));
+        Assert.Equal(Start.AddHours(1) + meter.Faults.TimeOffset, meter.DeviceTime);
+
+        meter.SyncTime(Start.AddHours(1));
+        Assert.Equal(Start.AddHours(1), meter.DeviceTime);
+    }
+
+    [Fact]
     public void TimeShift_ShiftsRecordTimesByOffset()
     {
         var meter = NewMeter();

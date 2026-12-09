@@ -17,39 +17,28 @@ public class ModelClockTests
         Assert.Equal(start.AddMinutes(1), clock.Now());   // точное равенство, без диапазонов
     }
     [Fact]
-    public async Task Now_AtZeroSpeed_DoesNotAdvanceTime()
+    public void Now_AtZeroSpeed_DoesNotAdvanceTime()
     {
-        // Arrange
         var start = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
-        var clock = new ModelClock(start, speed: 0.0);
+        var fakeNow = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var clock = new ModelClock(start, speed: 0.0, () => fakeNow);
 
-        // Act
-        await Task.Delay(TimeSpan.FromMilliseconds(100));
+        fakeNow = fakeNow.AddHours(5);
 
-        // Assert
         Assert.Equal(start, clock.Now());
     }
     [Fact]
-    public async Task SetSpeed_ChangesRateWithoutJumpingBackward()
+    public void SetSpeed_ChangesRateWithoutJumping()
     {
-        // Arrange
         var start = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
-        var clock = new ModelClock(start, speed: 10.0);
+        var fakeNow = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var clock = new ModelClock(start, speed: 10.0, () => fakeNow);
 
-        await Task.Delay(TimeSpan.FromMilliseconds(100));
-        var timeBeforeChange = clock.Now();
-
-        // Act — ускоряем до 100x и ждём ещё 100 мс (~10 сек модельного времени)
+        fakeNow = fakeNow.AddSeconds(6);                              // 60 модельных секунд
         clock.SetSpeed(100.0);
-        await Task.Delay(TimeSpan.FromMilliseconds(100));
-        var timeAfterChange = clock.Now();
+        Assert.Equal(start.AddMinutes(1), clock.Now());               // скачка нет
 
-        // Assert
-        Assert.True(timeAfterChange > timeBeforeChange);
-        Assert.InRange(
-            timeAfterChange - timeBeforeChange,
-            TimeSpan.FromSeconds(8),
-            TimeSpan.FromSeconds(15)
-        );
+        fakeNow = fakeNow.AddSeconds(2);                              // ещё 200 модельных секунд
+        Assert.Equal(start.AddMinutes(1).AddSeconds(200), clock.Now());
     }
 }
