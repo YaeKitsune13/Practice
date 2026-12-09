@@ -46,6 +46,33 @@ public class VirtualMeterFaultsTests
     }
 
     [Fact]
+    public void SyncTime_RemovesShiftAndWritesCorrectionToJournal()
+    {
+        var meter = NewMeter();
+        meter.SetFault(FaultType.TimeShift, true, Start);
+        meter.Tick(Start.AddHours(1));                       // две записи со сдвигом +1 час
+        meter.SyncTime(Start.AddHours(1));
+        meter.Tick(Start.AddHours(2));                       // две записи уже без сдвига
+
+        var profile = meter.LoadProfile;
+        Assert.Equal(4, profile.Count);
+        Assert.Equal(Start.AddMinutes(30) + meter.Faults.TimeOffset, profile[0].Time);   // старые остались сдвинутыми
+        Assert.Equal(Start.AddMinutes(90), profile[2].Time);
+        Assert.Equal(Start.AddMinutes(120), profile[3].Time);
+        Assert.False(meter.Faults.Has(FaultType.TimeShift));
+        Assert.Equal("TimeSync:01:00:00", meter.Events[^1].Type);
+        Assert.Equal(Start.AddHours(1), meter.Events[^1].Time);
+    }
+
+    [Fact]
+    public void SyncTime_WithoutShift_WritesZeroCorrection()
+    {
+        var meter = NewMeter();
+        meter.SyncTime(Start.AddMinutes(10));
+        Assert.Equal("TimeSync:00:00:00", meter.Events[^1].Type);
+    }
+
+    [Fact]
     public void ReverseEnergy_DecreasesEnergyByTheSameAmount()
     {
         var normal = NewMeter(1000);

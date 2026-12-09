@@ -24,19 +24,23 @@ public class VirtualMeter
     private readonly List<LoadProfileEntry> loadProfile = new();
     private readonly List<MeterEvent> events = new();
 
+    private readonly object sync = new();
     private DateTime lastTime;
     private DateTime nextSlot;
+    private double totalEnergyKwh;
 
     public string SerialNumber { get; }
     public string Model { get; }
     public int Port { get; }
     public ConsumerType ConsumerType { get; }
     public ulong Seed { get; }
-    public double TotalEnergyKwh { get; private set; }
     public MeterFaults Faults { get; } = new();
 
-    public IReadOnlyList<LoadProfileEntry> LoadProfile => this.loadProfile;
-    public IReadOnlyList<MeterEvent> Events => this.events;
+    public double TotalEnergyKwh { get { lock (this.sync) { return this.totalEnergyKwh; } } }
+    public DateTime LastTime { get { lock (this.sync) { return this.lastTime; } } }
+
+    public IReadOnlyList<LoadProfileEntry> LoadProfile { get { lock (this.sync) { return this.loadProfile.ToList(); } } }
+    public IReadOnlyList<MeterEvent> Events { get { lock (this.sync) { return this.events.ToList(); } } }
 
     public VirtualMeter(
         string serialNumber,
@@ -48,12 +52,17 @@ public class VirtualMeter
         double initialEnergyKwh = 0.0,
         TimeSpan? slotStep = null)
     {
+        if (slotStep is { } step && step <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(slotStep), "Шаг профиля должен быть больше нуля");
+        }
+
         this.SerialNumber = serialNumber;
         this.Model = model;
         this.Port = port;
         this.ConsumerType = consumerType;
         this.Seed = seed;
-        this.TotalEnergyKwh = initialEnergyKwh;
+        this.totalEnergyKwh = initialEnergyKwh;
 
         var profile = consumerType == ConsumerType.Factory
             ? Modules.LoadProfile.Factory
@@ -69,6 +78,68 @@ public class VirtualMeter
     }
 
     public void Tick(DateTime now)
+    {
+        lock (this.sync)
+        {
+            TickCore(now);
+        }
+    }
+
+    public void LogEvent(DateTime time, string type)
+    {
+        lock (this.sync)
+        {
+            this.events.Add(new MeterEvent(time, type));
+        }
+    }
+
+    public void SetFault(FaultType fault, bool enabled, DateTime time)
+    {
+        lock (this.sync)
+        {
+            TickCore(time);
+            var at = time > this.lastTime ? time : this.lastTime;
+            this.Faults.Set(fault, enabled);
+            this.events.Add(new MeterEvent(at, enabled ? $"FaultOn:{fault}" : $"FaultOff:{fault}"));
+        }
+    }
+
+    public void SyncTime(DateTime time)
+    {
+        lock (this.sync)
+        {
+            TickCore(time);
+            var at = time > this.lastTime ? time : this.lastTime;
+            var correction = this.Faults.Has(FaultType.TimeShift) ? this.Faults.TimeOffset : TimeSpan.Zero;
+
+            this.Faults.Set(FaultType.TimeShift, false);                       // часы выровнены
+            this.events.Add(new MeterEvent(at, $"TimeSync:{correction}"));     // в журнал: величина коррекции
+        }
+    }
+
+    public void RestoreFaults(FaultType active)
+    {
+        lock (this.sync)
+        {
+            foreach (FaultType f in Enum.GetValues<FaultType>())
+            {
+                if (f != FaultType.None)
+                {
+                    this.Faults.Set(f, (active & f) != 0);
+                }
+            }
+        }
+    }
+
+    public IReadOnlyList<LoadProfileEntry> GetProfile(DateTime from, DateTime to)
+    {
+        lock (this.sync)
+        {
+            return this.loadProfile.Where(e => e.Time >= from && e.Time < to).ToList();
+        }
+    }
+
+    private void TickCore(DateTime now)
     {
         if (now <= this.lastTime)
         {
@@ -88,7 +159,7 @@ public class VirtualMeter
                 this.loadProfile.Add(new LoadProfileEntry(
                     recordTime,
                     this.generator.PowerAt(this.nextSlot),
-                    this.TotalEnergyKwh));
+                    this.totalEnergyKwh));
             }
 
             this.lastTime = this.nextSlot;
@@ -102,21 +173,6 @@ public class VirtualMeter
         }
     }
 
-    public void LogEvent(DateTime time, string type)
-    {
-        this.events.Add(new MeterEvent(time, type));
-    }
-
-    public void SetFault(FaultType fault, bool enabled, DateTime time)
-    {
-        Tick(time);                              // сначала дойти до момента переключения
-        this.Faults.Set(fault, enabled);
-        LogEvent(time, enabled ? $"FaultOn:{fault}" : $"FaultOff:{fault}");
-    }
-
-    public IReadOnlyList<LoadProfileEntry> GetProfile(DateTime from, DateTime to) =>
-        this.loadProfile.Where(e => e.Time >= from && e.Time < to).ToList();
-
     private void IntegrateEnergy(DateTime from, DateTime to)
     {
         var cursor = from;
@@ -126,7 +182,7 @@ public class VirtualMeter
             var minuteEnd = new DateTime(minuteEndTicks, cursor.Kind);
             var segmentEnd = minuteEnd < to ? minuteEnd : to;
             double sign = this.Faults.Has(FaultType.ReverseEnergy) ? -1.0 : 1.0;
-            this.TotalEnergyKwh += sign * this.generator.PowerAt(cursor) * (segmentEnd - cursor).TotalHours;
+            this.totalEnergyKwh += sign * this.generator.PowerAt(cursor) * (segmentEnd - cursor).TotalHours;
             cursor = segmentEnd;
         }
     }
