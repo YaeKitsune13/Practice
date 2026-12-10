@@ -522,3 +522,10 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 .~lock.*
+
+curl -X PUT  http://localhost:5173/clock -H "Content-Type: application/json" -d '{"speed":600}'
+  curl -X POST http://localhost:5173/meters -H "Content-Type: application/json" -d '{"serialNumber":"SN-1","consumerType":"office","seed":42}'
+  curl http://localhost:5173/meters/1/readings
+  curl http://localhost:5173/meters/1/profile
+  curl -X PUT http://localhost:5173/meters/1/faults -H "Content-Type: application/json" -d '{"fault":"Error","enabled":true}'
+  curl -i http://localhost:5173/meters/1/readings
