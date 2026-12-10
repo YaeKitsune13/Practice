@@ -10,6 +10,7 @@ public class ModelClock
 
     public ModelClock(DateTime modelStart, double speed, Func<DateTime>? realNow = null)
     {
+        ValidateSpeed(speed);
         this.realNow = realNow ?? (() => DateTime.UtcNow);
         this.modelStart = modelStart;
         this.realStart = this.realNow();
@@ -45,7 +46,7 @@ public class ModelClock
 
     public void SetSpeed(double newSpeed)
     {
-        ValidateSpeed(speed);
+        ValidateSpeed(newSpeed);
         lock (this.sync)
         {
             var real = this.realNow();

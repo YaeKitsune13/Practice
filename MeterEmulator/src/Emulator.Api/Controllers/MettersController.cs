@@ -46,6 +46,11 @@ public class MetersController : ControllerBase
         {
             return Conflict("Счётчик с таким серийным номером уже есть");
         }
+        var period = request.ProfilePeriodMinutes ?? 30;
+        if (period <= 0 || period > 1440)
+        {
+            return BadRequest("Период записи профиля должен быть от 1 до 1440 минут");
+        }
 
         var now = this.clock.Now();
         var entity = new MeterEntity
@@ -55,6 +60,7 @@ public class MetersController : ControllerBase
             Port = request.Port ?? 0,
             ConsumerType = (int)type,
             Seed = request.Seed ?? Random.Shared.NextInt64(),
+            ProfilePeriodMinutes = period,
             StartTime = now,
             LastTime = now
         };
@@ -131,7 +137,13 @@ public class MetersController : ControllerBase
     }
 
     [HttpGet("{id:int}/profile")]
-    public async Task<IActionResult> Profile(int id, DateTime? from, DateTime? to, int? limit, CancellationToken ct)
+    public async Task<IActionResult> Profile(
+            int id,
+            DateTime? from,
+            DateTime? to,
+            int? limit,
+            int? bucketMinutes,
+            CancellationToken ct)
     {
         var meter = this.registry.Find(id);
         if (meter is null)
@@ -145,11 +157,37 @@ public class MetersController : ControllerBase
         {
             return BadRequest("Начало интервала должно быть раньше конца");
         }
+        if (bucketMinutes is <= 0)
+        {
+            return BadRequest("Интервал агрегации должен быть больше нуля");
+        }
 
         var fault = await ApplyResponseFaults(meter, ct);
         if (fault is not null)
         {
             return fault;
+        }
+
+        if (bucketMinutes is { } step && step > 0)
+        {
+            var stepTicks = TimeSpan.FromMinutes(step).Ticks;
+            var raw = this.db.ProfileRecords
+                .Where(r => r.MeterId == id && r.Time >= begin && r.Time < end)
+                .OrderBy(r => r.Time)
+                .Select(r => new { r.Time, r.PowerKw, r.TotalEnergyKwh })
+                .ToList();
+
+            var takeBuckets = Math.Clamp(limit ?? 2000, 1, 10000);
+            var grouped = raw
+                .GroupBy(r => r.Time.Ticks / stepTicks)
+                .Take(takeBuckets)
+                .Select(g => new ProfileEntryDto(
+                    new DateTime(g.Key * stepTicks, DateTimeKind.Unspecified),
+                    g.Average(x => x.PowerKw),
+                    g.Last().TotalEnergyKwh))
+                .ToList();
+
+            return Ok(grouped);
         }
 
         var take = Math.Clamp(limit ?? 1000, 1, 10000);
@@ -216,5 +254,54 @@ public class MetersController : ControllerBase
         }
 
         return null;
+    }
+    [HttpPut("{id:int}")]
+    public IActionResult Update(int id, UpdateMeterRequest request)
+    {
+        var row = this.db.Meters.Find(id);
+        if (row is null)
+        {
+            return NotFound();
+        }
+        if (string.IsNullOrWhiteSpace(request.SerialNumber))
+        {
+            return BadRequest("Не указан серийный номер");
+        }
+        if (!Enum.TryParse<ConsumerType>(request.ConsumerType, ignoreCase: true, out var type))
+        {
+            return BadRequest("Тип потребителя: Office или Factory");
+        }
+
+        var period = request.ProfilePeriodMinutes ?? row.ProfilePeriodMinutes;
+        if (period <= 0 || period > 1440)
+        {
+            return BadRequest("Период записи профиля должен быть от 1 до 1440 минут");
+        }
+        if (this.db.Meters.Any(m => m.SerialNumber == request.SerialNumber && m.Id != id))
+        {
+            return Conflict("Счётчик с таким серийным номером уже есть");
+        }
+
+        // Сохраняем актуальное состояние из памяти перед пересозданием объекта
+        if (this.registry.Find(id) is { } current)
+        {
+            row.LastTime = current.LastTime;
+            row.TotalEnergyKwh = current.TotalEnergyKwh;
+            row.ActiveFaults = (int)current.Faults.Active;
+        }
+
+        row.SerialNumber = request.SerialNumber;
+        row.Model = string.IsNullOrWhiteSpace(request.Model) ? "Emulator" : request.Model;
+        row.Port = request.Port ?? row.Port;
+        row.ConsumerType = (int)type;
+        row.Seed = request.Seed ?? row.Seed;
+        row.ProfilePeriodMinutes = period;
+
+        this.db.SaveChanges();
+
+        var updated = MeterRegistry.FromEntity(row);
+        this.registry.Add(id, updated);
+
+        return Ok(MeterDto.From(id, updated));
     }
 }

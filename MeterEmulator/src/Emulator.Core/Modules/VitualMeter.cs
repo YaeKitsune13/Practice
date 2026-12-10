@@ -43,6 +43,7 @@ public class VirtualMeter
 
     public IReadOnlyList<LoadProfileEntry> LoadProfile { get { lock (this.sync) { return this.loadProfile.ToList(); } } }
     public IReadOnlyList<MeterEvent> Events { get { lock (this.sync) { return this.events.ToList(); } } }
+    public TimeSpan SlotStep => this.slotStep;
 
     public DateTime DeviceTime
     {

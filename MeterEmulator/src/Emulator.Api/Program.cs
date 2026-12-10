@@ -8,6 +8,8 @@ builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogL
 
 builder.Services.AddControllers();
 builder.Services.AddDbContext<EmulatorDb>(o => o.UseSqlite("Data Source=emulator.db"));
+builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
+    p.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
 
 builder.Services.AddSingleton(sp =>
 {
@@ -30,6 +32,8 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddHostedService<SimulationService>();
 
 var app = builder.Build();
+app.UseCors();
+app.UseMiddleware<RequestLogMiddleware>();
 
 using (var scope = app.Services.CreateScope())
 {

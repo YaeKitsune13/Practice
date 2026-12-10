@@ -44,6 +44,7 @@ public class MeterRegistry
     /// Строит счётчик по строке из базы (при запуске и при создании)
     public static VirtualMeter FromEntity(MeterEntity e)
     {
+        var step = TimeSpan.FromMinutes(e.ProfilePeriodMinutes > 0 ? e.ProfilePeriodMinutes : 30);
         var meter = new VirtualMeter(
             e.SerialNumber,
             e.Model,
@@ -51,7 +52,8 @@ public class MeterRegistry
             (ConsumerType)e.ConsumerType,
             unchecked((ulong)e.Seed),
             e.LastTime,
-            e.TotalEnergyKwh);
+            e.TotalEnergyKwh,
+            step);
 
         meter.RestoreFaults((FaultType)e.ActiveFaults);
         return meter;

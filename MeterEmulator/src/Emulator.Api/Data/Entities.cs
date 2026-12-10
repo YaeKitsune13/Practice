@@ -12,6 +12,7 @@ public class MeterEntity
     public DateTime LastTime { get; set; }       // до какого модельного времени дошёл счётчик
     public double TotalEnergyKwh { get; set; }
     public int ActiveFaults { get; set; }        // флаги FaultType
+    public int ProfilePeriodMinutes { get; set; } = 30;
 }
 
 public class ProfileRecordEntity
