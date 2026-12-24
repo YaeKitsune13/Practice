@@ -21,8 +21,6 @@ public class MetersController : ControllerBase
         this.db = db;
     }
 
-    // ---- управление счётчиками (работает всегда, даже если прибор «молчит») ----
-
     [HttpGet]
     public IEnumerable<MeterDto> List() =>
         this.registry.Snapshot().Select(kv => MeterDto.From(kv.Key, kv.Value));
@@ -237,7 +235,6 @@ public class MetersController : ControllerBase
 
     private async Task<IActionResult?> ApplyResponseFaults(VirtualMeter meter, CancellationToken ct)
     {
-        // «нет ответа»: прибор молчит, клиент получает таймаут шлюза
         if (meter.Faults.Has(FaultType.NoResponse))
         {
             return StatusCode(StatusCodes.Status504GatewayTimeout);
@@ -282,7 +279,6 @@ public class MetersController : ControllerBase
             return Conflict("Счётчик с таким серийным номером уже есть");
         }
 
-        // Сохраняем актуальное состояние из памяти перед пересозданием объекта
         if (this.registry.Find(id) is { } current)
         {
             row.LastTime = current.LastTime;

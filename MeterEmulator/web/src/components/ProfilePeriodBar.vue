@@ -198,10 +198,9 @@ function onInputChange() {
       <span class="muted small">Шаг точек:</span>
       <select v-model="stepMode" class="select input-sm" @change="onInputChange">
         <option value="auto">Авто</option>
-        <option value="raw">Все точки (без сжатия)</option>
         <option value="60">1 час</option>
         <option value="360">6 часов</option>
-        <option value="1440">1 сутки (среднее)</option>
+        <option value="1440">1 сутки</option>
       </select>
     </label>
   </div>

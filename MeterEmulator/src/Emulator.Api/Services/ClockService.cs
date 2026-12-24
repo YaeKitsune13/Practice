@@ -4,7 +4,7 @@ using Emulator.Core.Modules;
 
 namespace Emulator.Api.Services;
 
-/// Хранение модельного времени и скорости в таблице Settings
+/// Хранение модельного времени
 public static class ClockStore
 {
     private const string TimeKey = "ModelTime";

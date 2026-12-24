@@ -1,6 +1,5 @@
 namespace Emulator.Core.Modules;
 
-// цифры взяты из открытых источников.
 public record LoadProfile(
     double BaseLoadKw,
     double PeakLoadKw,

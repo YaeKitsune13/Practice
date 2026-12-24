@@ -41,7 +41,6 @@ public class MeterRegistry
         }
     }
 
-    /// Строит счётчик по строке из базы (при запуске и при создании)
     public static VirtualMeter FromEntity(MeterEntity e)
     {
         var step = TimeSpan.FromMinutes(e.ProfilePeriodMinutes > 0 ? e.ProfilePeriodMinutes : 30);

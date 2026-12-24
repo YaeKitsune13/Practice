@@ -44,7 +44,7 @@ public class SimulationService : BackgroundService
         }
         finally
         {
-            RunCycleSafely(saveClock: true);   // последнее сохранение состояния
+            RunCycleSafely(saveClock: true);
         }
     }
 

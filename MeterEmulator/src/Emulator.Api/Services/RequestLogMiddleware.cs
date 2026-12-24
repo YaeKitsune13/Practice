@@ -14,7 +14,6 @@ public class RequestLogMiddleware
 
     public async Task InvokeAsync(HttpContext context, EmulatorDb db)
     {
-        // Не засоряем журнал самими запросами на просмотр журнала (особенно при автообновлении в вебе)
         if (context.Request.Path.StartsWithSegments("/requests"))
         {
             await this.next(context);
